@@ -1,0 +1,74 @@
+{
+  "summary": "First full test of 'The Abandoned Hotel'. Backend: 18 pytest cases against /api/profile GET, /settings PUT, /run-result POST (16 pass, 2 fail — 1 CRITICAL mutable-default data-leak bug, 1 minor validation gap). Frontend: full loop verified end-to-end twice (dev skip-to-boss and the natural 10-floor path): menu -> tutorial -> map -> combat/elite arenas -> reward -> event -> shop -> rest -> pre-boss map -> boss arena -> ending 'YOU ESCAPED' -> menu. Real combat verified without dev-kill (WASD movement, mouse aim, left-click melee actually kills enemies -> reward screen), Shift dodge, Space special, Esc pause/resume/settings/abandon, results + Retry. All 5 audio tracks verified: exactly ONE track audible in every phase (menu/ending=main_ending.mp3, map=exploration.mp3, event/shop/pre-boss map=tension.mp3, normal+elite combat=combat.mp3, boss=_boss.mp3) and on the ending _boss.mp3/combat.mp3 are paused at volume 0. Settings sliders+all 5 toggles work and persist across reload (localStorage + verified PUT to backend). No console/page errors in any run; 3x new-run/arena/menu stability cycles clean.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "POST /api/profile/{client_id}/run-result",
+        "issue": "CRITICAL cross-player data leak: DEFAULT_PROGRESSION is copied with dict(...) (shallow), so unlockedItems/unlockedStarts lists are SHARED globals. When run-result is called for a client_id that does not exist yet, _apply_unlocks() appends into the module-level DEFAULT_PROGRESSION lists. Every profile created afterwards (whole server process) is born with another player's unlocks. Reproduced: POST run-result {won:true,bossKilled:true,enemiesDefeated:30} to a never-seen client_id, then GET /api/profile/<brand_new_id> returned progression.unlockedItems=['cracked_bell','black_guestbook'], unlockedStarts=['default','vigor'] with totalRuns=0. Fix: use copy.deepcopy(DEFAULT_PROGRESSION) (and DEFAULT_SETTINGS) in _get_or_create, or build fresh lists.",
+        "priority": "CRITICAL"
+      }
+    ],
+    "minor": [
+      {"endpoint": "PUT /api/profile/{client_id}/settings", "issue": "SettingsModel has no bounds on volumes — masterVolume: 50 is accepted and stored (200), which then feeds AudioManager volume math. Add Field(ge=0, le=1) to masterVolume/musicVolume/sfxVolume."},
+      {"endpoint": "GET /api/profile/{client_id}", "issue": "Frontend fires the GET twice on mount (React StrictMode double-invoke). Harmless but noisy/duplicated network call."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "MapScreen HUD (GameShell/screens.jsx)",
+        "issue": "HIGH: the 'MENU' button on the map screen is a dead control. MapScreen passes onPause={() => setPaused(true)} but PauseMenu is only rendered when `phase === 'arena' && paused`, so clicking it renders nothing (verified: pause-menu count 0, settings-panel 0, still on map). Esc also does nothing outside the arena. Consequence: from the map/reward/shop/event/rest screens there is NO way to open settings, abandon the run, or return to the main menu — the player must enter a combat node first. Also leaves `paused=true` stale, which makes the music-director effect early-return for any subsequent non-combat phase (event/shop should switch to tension.mp3); only launchCombat resets paused.",
+        "selector": "[data-testid=\"hud-pause-btn\"]",
+        "priority": "HIGH"
+      },
+      {
+        "component": "EndingScreen / ResultsScreen unlocks line",
+        "issue": "Unlocks are printed as raw ids: 'Unlocked: black_guestbook, vigor'. Should map to display names (e.g. 'The Black Guestbook', 'Vigor').",
+        "selector": "[data-testid=\"ending-unlocks\"]",
+        "priority": "MEDIUM"
+      },
+      {
+        "component": "ArenaCanvas HUD",
+        "issue": "In-arena HP / enemies-remaining / wave counters are drawn on the canvas only — there are no DOM data-testids for them (hud-hp/hud-coins exist only on the map screen), so combat state cannot be asserted in automated tests.",
+        "selector": "[data-testid=\"arena-canvas\"]",
+        "priority": "LOW"
+      },
+      {
+        "component": "AudioManager",
+        "issue": "Testability: the 5 tracks are created with new Audio() and never attached to the DOM, so document.querySelectorAll('audio').length === 0. The review asked for inspectable DOM <audio> elements; verification required monkey-patching HTMLMediaElement.play. Consider rendering them as <audio data-testid=\"track-...\"> or exposing window.__audio for QA.",
+        "selector": "audio",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Map screen", "issues": ["Floor 1 and floor 6 (shop) offer only a single node, so 'Choose Your Path' shows one card centered with no choice — reads like a bug to players.", "The node-type template in rungen.generateRun is hard-coded and identical every run (only the enemy roster/items are random), so the map has no run-to-run variety despite the 'the hotel rearranges itself' copy."]},
+      {"screen": "Arena", "issues": ["Very low luminance: enemies/player are barely distinguishable from the dark checkerboard floor at default brightness (see screenshots); consider raising sprite contrast or floor brightness."]},
+      {"screen": "Main menu", "issues": ["Progression line ('Runs: 0 · Escapes: 0 · Guests Silenced: 0') is dim-cream on a near-black photo — borderline contrast."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "CRITICAL: deep-copy DEFAULT_PROGRESSION/DEFAULT_SETTINGS in server.py _get_or_create (mutable global lists are being mutated by _apply_unlocks and leak unlocks into every new profile).",
+    "HIGH: make the map-screen 'MENU' button work — render PauseMenu (or a menu overlay) for non-arena phases, or route it to settings/abandon; also reset `paused` when leaving the arena so the music director isn't blocked.",
+    "Add ge=0/le=1 validation to the volume fields in SettingsModel.",
+    "Show human-readable names instead of raw unlock ids on the ending/results screens.",
+    "Consider randomizing the map node template so runs differ; avoid single-option floors (floor 1 and the shop floor).",
+    "Optional: add data-testids for in-arena HP/enemy counters and expose the audio elements in the DOM for testability."
+  ],
+  "critical_code_review_comments": [
+    "server.py: `dict(DEFAULT_PROGRESSION)` is a shallow copy — unlockedItems/unlockedStarts are shared module-level lists mutated by _apply_unlocks (confirmed cross-profile leak). Use copy.deepcopy.",
+    "GameShell.jsx: PauseMenu render condition is coupled to `phase === 'arena'`, making MapScreen's onPause a no-op and leaving `paused` stale (blocks the music-director useEffect for non-combat phases).",
+    "GameShell.jsx closeReward(): `if (after === 'advance') advanceStage(); else advanceStage();` — dead branch; `rewardRef.after` is never used meaningfully.",
+    "arena.js is 1038 lines — split into modules (player, enemies, boss, render, hud) per the 700-line guideline.",
+    "GameShell.jsx: the music-director useEffect depends on [phase, paused] but reads runRef/arenaCfgRef refs; dev 'Skip to Boss' calls setPhase('map') while already on 'map', so the effect never re-runs and pre-boss tension.mp3 does not start in that dev path (natural path is correct)."
+  ],
+  "updated_files": ["/app/backend/tests/backend_test.py", "/app/test_reports/iteration_1.json"],
+  "success_rate": {"backend": "89% (16/18 pytest cases)", "frontend": "92% (all core loop/audio/settings flows pass; 1 dead control + polish issues)"},
+  "seed_data_creation": "Created and then deleted MongoDB profiles with client_id prefix TEST_ (cleanup test in backend_test.py removes them). Anonymous guest_* profiles generated by browser sessions remain.",
+  "should_call_test_agent_after_fix": true,
+  "should_main_agent_self_test": false,
+  "test_credentials": "N/A — no auth; /app/memory/test_credentials.md not needed for this app",
+  "context_for_next_testing_agent": "Backend regression suite: /app/backend/tests/backend_test.py (run: pytest /app/backend/tests -v). Two tests are intentional failures documenting real bugs: TestProfileGet::test_autocreate_defaults (mutable-default unlock leak — reproduce by POSTing run-result to a NEVER-seen client_id first, then GET a brand new client_id; restart backend to reset the polluted in-memory defaults) and TestSettings::test_out_of_range_volume (missing 0..1 bounds). Frontend: audio elements are NOT in the DOM — patch HTMLMediaElement.prototype.play in an init script to collect them, then read volume/paused. Use ?dev=1 + 'k' to clear arenas; set localStorage 'tah_tut'='1' to skip the first-run tutorial. Full loop, all 5 music tracks, settings persistence, pause/resume/abandon/retry and real melee combat all verified working — re-verify only the map 'MENU' button fix, unlock-name display, and the backend deep-copy fix.",
+  "rca_of_the_issue": "1) Backend unlock leak: DEFAULT_PROGRESSION contains lists; _get_or_create builds new docs with dict(DEFAULT_PROGRESSION) (shallow), so the new doc's unlockedItems/unlockedStarts point at the module-level lists. _apply_unlocks appends to them, permanently contaminating the defaults for the process; any profile created later inherits those unlocks. 2) Map 'MENU' dead button: PauseMenu is rendered only under `phase === 'arena' && paused`, while MapScreen's onPause merely flips `paused`, so no overlay appears and the flag stays set."
+}
