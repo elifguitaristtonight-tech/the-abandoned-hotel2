@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import copy
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
@@ -66,9 +67,9 @@ UNLOCK_RULES = [
 
 class SettingsModel(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    masterVolume: float = 0.9
-    musicVolume: float = 0.7
-    sfxVolume: float = 0.8
+    masterVolume: float = Field(0.9, ge=0, le=1)
+    musicVolume: float = Field(0.7, ge=0, le=1)
+    sfxVolume: float = Field(0.8, ge=0, le=1)
     muteMusic: bool = False
     screenShake: bool = True
     damageFlash: bool = True
@@ -96,15 +97,15 @@ async def _get_or_create(client_id: str) -> dict:
     if doc is None:
         doc = {
             "client_id": client_id,
-            "settings": dict(DEFAULT_SETTINGS),
-            "progression": dict(DEFAULT_PROGRESSION),
+            "settings": copy.deepcopy(DEFAULT_SETTINGS),
+            "progression": copy.deepcopy(DEFAULT_PROGRESSION),
             "createdAt": datetime.now(timezone.utc).isoformat(),
             "updatedAt": datetime.now(timezone.utc).isoformat(),
         }
-        await db.profiles.insert_one(dict(doc))
+        await db.profiles.insert_one(copy.deepcopy(doc))
     else:
-        doc["settings"] = {**DEFAULT_SETTINGS, **(doc.get("settings") or {})}
-        doc["progression"] = {**DEFAULT_PROGRESSION, **(doc.get("progression") or {})}
+        doc["settings"] = {**copy.deepcopy(DEFAULT_SETTINGS), **(doc.get("settings") or {})}
+        doc["progression"] = {**copy.deepcopy(DEFAULT_PROGRESSION), **(doc.get("progression") or {})}
     return _clean(doc)
 
 

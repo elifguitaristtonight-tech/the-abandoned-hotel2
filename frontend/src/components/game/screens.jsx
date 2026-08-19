@@ -274,13 +274,14 @@ export function RestScreen({ hp, maxHp, done, msg, onRest, onSearch, onLeave }) 
 }
 
 // ---------------- Pause ----------------
-export function PauseMenu({ onResume, onSettings, onQuit }) {
+export function PauseMenu({ onResume, onSettings, onQuit, onMenu }) {
   return (
     <div className="tah-overlay" data-testid="pause-menu">
       <div className="tah-panel p-8 w-80 tah-fade-in flex flex-col gap-3 items-stretch">
         <h2 className="tah-serif text-2xl text-center mb-3" style={{ color: "var(--tah-gold)" }}>Paused</h2>
         <button className="tah-btn primary" data-testid="pause-resume-btn" onClick={onResume}>Resume</button>
         <button className="tah-btn" data-testid="pause-settings-btn" onClick={onSettings}>Settings</button>
+        <button className="tah-btn" data-testid="pause-menu-btn" onClick={onMenu}>Main Menu</button>
         <button className="tah-btn" data-testid="pause-quit-btn" onClick={onQuit}>Abandon Run</button>
       </div>
     </div>
@@ -303,7 +304,7 @@ export function ResultsScreen({ stats, won, onRetry, onMenu }) {
         </div>
         {stats.newlyUnlocked && stats.newlyUnlocked.length > 0 && (
           <div className="mb-5 text-sm" style={{ color: "var(--tah-gold)" }} data-testid="results-unlocks">
-            Unlocked: {stats.newlyUnlocked.map((u) => u.id).join(", ")}
+            Unlocked: {stats.newlyUnlocked.map((u) => unlockName(u)).join(", ")}
           </div>
         )}
         <div className="flex gap-3 justify-center">
@@ -358,7 +359,7 @@ export function EndingScreen({ stats, phase, onMenu, onNewRun }) {
             </div>
             {stats.newlyUnlocked && stats.newlyUnlocked.length > 0 && (
               <div className="mt-3 text-sm text-center" style={{ color: "var(--tah-gold)" }} data-testid="ending-unlocks">
-                Unlocked: {stats.newlyUnlocked.map((u) => u.id).join(", ")}
+                Unlocked: {stats.newlyUnlocked.map((u) => unlockName(u)).join(", ")}
               </div>
             )}
           </div>
@@ -430,4 +431,12 @@ function fmtTime(s) {
   s = Math.floor(s || 0);
   const m = Math.floor(s / 60);
   return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function unlockName(u) {
+  const it = ITEM_MAP[u.id];
+  if (it) return it.name;
+  const st = STARTS[u.id];
+  if (st) return st.name;
+  return u.id;
 }

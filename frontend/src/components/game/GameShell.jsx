@@ -393,7 +393,7 @@ export default function GameShell() {
             onChoose={chooseNode}
             onPause={() => setPaused(true)}
             dev={DEV}
-            onDevSkipBoss={() => { runRef.current.gen.index = runRef.current.gen.stages.length - 1; setPhase("map"); rerender(); }}
+            onDevSkipBoss={() => { runRef.current.gen.index = runRef.current.gen.stages.length - 1; audioRef.current.play("tension", { fade: 0.5 }); setPhase("map"); rerender(); }}
           />
         )}
 
@@ -443,9 +443,14 @@ export default function GameShell() {
           <EndingScreen stats={resultsRef.current} phase={endingPhase} onMenu={toMenu} onNewRun={startRun} />
         )}
 
-        {/* Pause overlay (arena) */}
-        {phase === "arena" && paused && !settingsOpen && (
-          <PauseMenu onResume={() => setPaused(false)} onSettings={() => setSettingsOpen(true)} onQuit={abandonRun} />
+        {/* Pause overlay (works from arena AND meta screens via the map MENU button) */}
+        {paused && !settingsOpen && phase !== "menu" && phase !== "ending" && phase !== "results" && (
+          <PauseMenu
+            onResume={() => setPaused(false)}
+            onSettings={() => setSettingsOpen(true)}
+            onMenu={toMenu}
+            onQuit={abandonRun}
+          />
         )}
 
         {/* Settings overlay */}

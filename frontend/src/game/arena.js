@@ -744,6 +744,9 @@ export class Arena {
         ctx.fillRect(x, y, ts, ts);
       }
     }
+    // subtle floor lift for readability
+    ctx.fillStyle = "rgba(150,150,170,0.05)";
+    ctx.fillRect(this.wall, this.wall, this.w - this.wall * 2, this.h - this.wall * 2);
     // subtle vignette floor grime
     ctx.fillStyle = "rgba(0,0,0,0.25)";
     ctx.fillRect(this.wall, this.wall, this.w - this.wall * 2, 10);
@@ -775,10 +778,10 @@ export class Arena {
       ctx.fillStyle = g; ctx.fillRect(lx - 90, lampY - 20, 180, 130);
       ctx.fillStyle = "#c8a34a"; ctx.fillRect(lx - 3, lampY - 6, 6, 10);
     }
-    // ambient darkness around edges
-    const vg = ctx.createRadialGradient(this.w / 2, this.h / 2, 200, this.w / 2, this.h / 2, 560);
+    // ambient darkness around edges (kept light for gameplay readability)
+    const vg = ctx.createRadialGradient(this.w / 2, this.h / 2, 260, this.w / 2, this.h / 2, 600);
     vg.addColorStop(0, "rgba(0,0,0,0)");
-    vg.addColorStop(1, "rgba(0,0,0,0.55)");
+    vg.addColorStop(1, "rgba(0,0,0,0.4)");
     ctx.fillStyle = vg; ctx.fillRect(0, 0, this.w, this.h);
   }
 
@@ -815,6 +818,11 @@ export class Arena {
     if (p.dead && p.deathT > 1.2) return;
     const bob = Math.sin(p.walkPhase) * 1.5;
     const x = Math.round(p.x), y = Math.round(p.y + bob);
+    // readability underglow so the player pops against dark floors
+    const ug = ctx.createRadialGradient(x, p.y, 4, x, p.y, 36);
+    ug.addColorStop(0, "rgba(216,203,176,0.14)");
+    ug.addColorStop(1, "rgba(216,203,176,0)");
+    ctx.fillStyle = ug; ctx.beginPath(); ctx.arc(x, p.y, 36, 0, TAU); ctx.fill();
     // shadow
     ctx.fillStyle = "rgba(0,0,0,0.4)";
     ctx.beginPath(); ctx.ellipse(x, p.y + 16, 12, 5, 0, 0, TAU); ctx.fill();

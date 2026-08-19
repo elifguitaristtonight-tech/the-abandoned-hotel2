@@ -22,33 +22,53 @@ export function computeStats(itemIds, startId = "default") {
 export function generateRun(rng) {
   const TOTAL = 9; // stages before boss
   const stages = [];
-
-  // area progression across the run
   const areaAt = (i) => {
     const idx = Math.min(AREA_ORDER.length - 2, Math.floor((i / TOTAL) * (AREA_ORDER.length - 1)));
     return AREA_ORDER[idx];
   };
 
-  // Build a template list of node types ensuring variety & balance.
-  // Stage 0 = tutorial-ish first combat (single option, easy)
-  const template = [];
-  template.push(["combat"]);                 // 0 intro combat
-  template.push(["combat", "event"]);        // 1
-  template.push(["treasure", "combat"]);     // 2
-  template.push(["event", "combat"]);        // 3
-  template.push(["elite", "combat"]);        // 4
-  template.push(["shop"]);                   // 5 forced shop (mid)
-  template.push(["combat", "event"]);        // 6
-  template.push(["elite", "rest"]);          // 7
-  template.push(["rest", "treasure"]);       // 8 pre-boss
+  // Guaranteed multiset of PRIMARY node types across the 9 stages.
+  // 3 combat, 2 elite, 2 event, 1 treasure, 1 shop  (+ we sprinkle rest as alternates)
+  let primary = ["combat", "combat", "combat", "elite", "elite", "event", "event", "treasure", "shop"];
+  // shuffle then enforce constraints for readability/balance
+  primary = rng.shuffle(primary);
+  // stage 0 should be a gentle combat
+  const ci = primary.indexOf("combat");
+  [primary[0], primary[ci]] = [primary[ci], primary[0]];
+  // keep the shop out of the first two and the last stage
+  let si = primary.indexOf("shop");
+  if (si < 2 || si === TOTAL - 1) {
+    const target = 3 + Math.floor(rng() * 3); // 3..5
+    [primary[si], primary[target]] = [primary[target], primary[si]];
+  }
+  // avoid two elites back-to-back
+  for (let i = 1; i < TOTAL; i++) {
+    if (primary[i] === "elite" && primary[i - 1] === "elite") {
+      const swapWith = primary.findIndex((t, k) => k > i && t !== "elite");
+      if (swapWith !== -1) [primary[i], primary[swapWith]] = [primary[swapWith], primary[i]];
+    }
+  }
+
+  const altFor = (t) => {
+    // the second option always gives the player a meaningful, safer/different choice
+    if (t === "elite") return rng.pick(["combat", "event", "rest"]);
+    if (t === "shop") return rng.pick(["combat", "treasure"]);
+    if (t === "combat") return rng.pick(["event", "treasure", "rest"]);
+    if (t === "event") return rng.pick(["combat", "treasure", "rest"]);
+    if (t === "treasure") return rng.pick(["combat", "event"]);
+    return rng.pick(["combat", "event"]);
+  };
 
   for (let i = 0; i < TOTAL; i++) {
-    const types = template[i];
     const area = areaAt(i);
+    const a = primary[i];
+    let b = altFor(a);
+    if (b === a) b = "combat";
+    // stage 0 is a single guided encounter (intro)
+    const types = i === 0 ? [a] : (rng.chance(0.5) ? [a, b] : [b, a]);
     const options = types.map((t) => ({ type: t, area, ...decorate(t, rng) }));
     stages.push({ options });
   }
-  // boss stage
   stages.push({ options: [{ type: "boss", area: "final", label: "The Forbidden Floor", desc: "Something has been waiting for you here." }], boss: true });
 
   return { stages, index: 0 };
